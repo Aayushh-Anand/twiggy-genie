@@ -11,6 +11,9 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 
+from app.api.auth import router as auth_router
+from app.api.users import router as users_router
+
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(auth_router)
+app.include_router(users_router)
 
 
 @app.get("/")
@@ -67,7 +74,9 @@ def database_health(
         }
 
     except SQLAlchemyError:
-        logger.exception("Database health check failed")
+        logger.exception(
+            "Database health check failed"
+        )
 
         raise HTTPException(
             status_code=503,
