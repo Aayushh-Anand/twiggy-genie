@@ -13,6 +13,7 @@ from app.core.database import get_db
 
 from app.api.auth import router as auth_router
 from app.api.users import router as users_router
+from app.api.commerce import router as commerce_router
 
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(commerce_router)
 
 
 @app.get("/")
