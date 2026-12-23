@@ -1,22 +1,50 @@
 
-from fastapi import FastAPI
+import logging
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.database import get_db
+
+
+logger = logging.getLogger(__name__)
+
 
 app = FastAPI(
-    title="Twiggy Genie API",
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
     description=(
         "AI-powered food ordering platform "
         "with MCP integration."
     ),
-    version="0.1.0",
 )
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 @app.get("/")
 def root():
     return {
         "name": "Twiggy Genie",
-        "version": "0.1.0",
+        "version": settings.APP_VERSION,
         "status": "running",
     }
+
 
 @app.get("/health")
 def health_check():
@@ -24,3 +52,24 @@ def health_check():
         "status": "healthy",
         "service": "twiggy-commerce-api",
     }
+
+
+@app.get("/health/db")
+def database_health(
+    db: Session = Depends(get_db),
+):
+    try:
+        db.execute(text("SELECT 1"))
+
+        return {
+            "status": "healthy",
+            "database": "connected",
+        }
+
+    except SQLAlchemyError:
+        logger.exception("Database health check failed")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection unavailable",
+        )
