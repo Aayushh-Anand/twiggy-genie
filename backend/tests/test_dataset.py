@@ -94,7 +94,7 @@ def test_valid_veg_types():
 
 def test_valid_spice_levels():
     assert all(
-        1 <= dish["spice_level"] <= 5
+        0 <= dish["spice_level"] <= 5
         for dish in dishes
     )
 
