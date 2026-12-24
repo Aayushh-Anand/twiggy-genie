@@ -51,7 +51,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, sequence diagram, com
 
 | Component | Technologies |
 |---|---|
-| Frontend | React 19, Vite 6, JavaScript, CSS, browser Web Speech APIs |
+| Frontend | React 19, Vite 8, JavaScript, CSS, browser Web Speech APIs |
 | Backend | Python 3.12, FastAPI, Pydantic, Uvicorn |
 | AI agent | Google Gemini GenerateContent function calling, LangGraph |
 | Integration | Official MCP Python SDK, Streamable HTTP, SSE |

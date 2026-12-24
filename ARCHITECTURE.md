@@ -10,7 +10,7 @@ Twiggy Genie is a **simulated, constraint-aware food ordering platform** with an
 
 | Layer | Technology / modules | Responsibility |
 |---|---|---|
-| Presentation | React, Vite, JavaScript; `frontend/src` | Chat with visible tool progress, browse food, edit cart/preferences, review orders, history, group links, browser speech and suggestions |
+| Presentation | React, Vite, JavaScript; `client/src` | Chat with visible tool progress, browse food, edit cart/preferences, review orders, history, group links, browser speech and suggestions |
 | API | FastAPI, `backend/app/api` | Authentication, REST contracts, SSE chat, typed checkout, group capability routes |
 | Agent | Gemini native function calling, LangGraph; `app/genie` | Detect common explicit restrictions, plan bounded sequential tool calls, describe results. Code gates placement and cancellation |
 | Tool transport | Official MCP Python SDK, `app/mcp` | Exact `/mcp` Streamable HTTP transport, bearer authentication and Pydantic input/output schemas |
@@ -209,9 +209,3 @@ Alembic revisions are the source of schema history; head in the supplied backend
 The `evaluation` package does not assume a polite reply is a correct result. It creates a fresh evaluation profile, reads initial state, sends one original request, then reads post-turn cart/orders and conversation. It checks catalog IDs/prices, applicable constraints, preview integrity, unauthorized placement and available tool evidence; ambiguous semantic outcomes are explicitly REVIEW. ERROR means an execution or verification failure. FAIL takes precedence when an observed violation exists. Original scenario IDs are kept, and the supplemental injection probe is excluded from the official denominator.
 
 The runner saves redacted JSON checkpoints, CSV and HTML/Markdown reports. Strict pass rate uses all planned official scenarios; resolved pass rate uses only PASS and FAIL cases. Report coverage and unresolved cases alongside any score. It never automatically confirms a preview. Existing smoke scripts independently exercise actual simulated approval/cancellation, MCP ownership and shared cart features.
-
-## 7. Deployment topology
-
-For a controlled hosted reviewer instance, Docker builds React with demo login disabled. `app.deploy:app` serves the browser at `/app/` and preserves `GET /`, `/docs`, `/openapi.json`, all existing `/api/*` and `/mcp` paths. Routes that create new accounts are explicitly denied on this hosted entry point. The existing `app.main:app` entry point and tool contracts remain unchanged for the local/evaluation build.
-
-Uvicorn binds the platform port; Genie connects to the same port on loopback. Persistent data is kept in a separate PostgreSQL instance (e.g. Neon). Gemini and optional weather requests are outbound. Only a provisioned reviewer should receive hosted credentials. This is not a production-ready unrestricted public marketplace.
