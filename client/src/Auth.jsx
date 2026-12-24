@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, CircleAlert, Eye, EyeOff, LockKeyhole, Sparkles, Utensils } from 'lucide-react'
 import { api } from './api.js'
-import { ALLERGENS, CITIES, DIETS, label, money } from './domain.js'
+import { ALLERGENS, CITIES, DIETS, label } from './domain.js'
+import { demoProfile } from './budget_policy.js'
 import { loadLogin, login } from './auth.js'
 
 export function Brand({ light = false }) {
@@ -15,7 +16,6 @@ export default function Auth({ onEnter, initialError }) {
   const [mode, setMode] = useState(DEMO ? 'demo' : 'token')
   const [city,setCity] = useState('Delhi')
   const [diet,setDiet] = useState('veg')
-  const [budget,setBudget] = useState('500')
   const [allergens,setAllergens] = useState([])
   const [token,setToken] = useState('')
   const [identity,setIdentity] = useState('')
@@ -35,9 +35,7 @@ export default function Auth({ onEnter, initialError }) {
     try {
       let value
       if (mode === 'demo') {
-        const amount = Number(budget)
-        if (!Number.isInteger(amount) || amount < 1 || amount > 2000) throw new Error('Enter a whole-rupee budget between ₹1 and ₹2,000.')
-        const result = await api.demo({diet, allergens, city, budget:amount})
+        const result = await api.demo(demoProfile({diet,allergens,city}))
         value = result?.token
       } else if (mode === 'login') {
         if (!loginConfig) throw new Error('Credential sign-in is not available.')
@@ -65,7 +63,6 @@ export default function Auth({ onEnter, initialError }) {
               <label>Delivery city<select value={city} onChange={e=>setCity(e.target.value)}>{CITIES.map(c=><option key={c}>{c}</option>)}</select></label>
               <label>Dietary preference<select value={diet} onChange={e=>setDiet(e.target.value)}>{['any','veg','jain','egg','nonveg'].map(d=><option key={d} value={d}>{DIETS[d]}</option>)}</select></label>
             </div>
-            <label>Default budget (INR)<div className="input-with-prefix"><span>₹</span><input type="number" min="1" max="2000" step="1" required value={budget} onChange={e=>setBudget(e.target.value)}/></div></label>
             <fieldset className="allergen-field"><legend>Exclude allergens <span>(optional)</span></legend><div className="allergen-options">{ALLERGENS.map(a=><button type="button" key={a} aria-pressed={allergens.includes(a)} className={'pill '+(allergens.includes(a)?'selected':'')} onClick={()=>toggleAllergen(a)}>{label(a)}</button>)}</div></fieldset>
             <div className="form-note"><LockKeyhole size={15}/> Demo account · simulated orders only</div>
           </>}
@@ -81,7 +78,7 @@ export default function Auth({ onEnter, initialError }) {
       <footer className="auth-footer"><span>Powered by Genie & MCP</span><span>Simulated ordering</span></footer>
     </section>
     <section className="auth-visual" aria-label="Illustrative paneer tikka photography">
-      <div className="auth-visual-copy"><span className="visual-dot"><Sparkles size={20}/></span><h2>Cravings meet<br/>your constraints.</h2><p>Discover meals with your budget, diet, and preferences in mind.</p><div className="visual-tags"><span>Diet-aware</span><span>Budget-first</span><span>You approve</span></div></div>
+      <div className="auth-visual-copy"><span className="visual-dot"><Sparkles size={20}/></span><h2>Cravings meet<br/>your constraints.</h2><p>Choose your meals in chat or explore the menu. Set a spending target only when you want one.</p><div className="visual-tags"><span>Diet-aware</span><span>Order your way</span><span>You approve</span></div></div>
       <span className="photo-note">Illustrative food photography</span>
     </section>
   </div>

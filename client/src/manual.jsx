@@ -4,6 +4,7 @@ import {api} from './api.js'
 import {ALLERGENS,CITIES,DIETS,label,money} from './domain.js'
 import {PreviewCard} from './components.jsx'
 import {ContextPicks} from './bonus.jsx'
+import {needsBudgetReset,preferencePayload,orderBudget} from './budget_policy.js'
 
 export function BrowsePage({token,profile,cart,busy,onAdd,onError,onCart}) {
   const [restaurant,setRestaurant]=useState(null)
@@ -39,7 +40,7 @@ export function BrowsePage({token,profile,cart,busy,onAdd,onError,onCart}) {
       </div>
       <button className="secondary-button manual-cart-button" onClick={onCart}><ShoppingCart size={17}/> Cart</button>
     </div>
-    <div className="browse-meta"><span className="pref-pill"><MapPin size={14}/>{profile.city}</span><span className="pref-pill"><Leaf size={14}/>{DIETS[profile.diet]||label(profile.diet)}</span><span className="pref-pill">Budget {money(cart.budget)}</span></div>
+    <div className="browse-meta"><span className="pref-pill"><MapPin size={14}/>{profile.city}</span><span className="pref-pill"><Leaf size={14}/>{DIETS[profile.diet]||label(profile.diet)}</span>{orderBudget(cart)!==null&&<span className="pref-pill">Order budget {money(orderBudget(cart))}</span>}</div>
     {!restaurant&&<ContextPicks token={token} cart={cart} profile={profile} busy={busy} onAdd={onAdd} onError={onError}/>}
     <form className="browse-search" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setOffset(0);setRetry(r=>r+1)}}>
       <div className="browse-input"><Search size={19}/><input aria-label={restaurant?'Search dishes':'Search restaurants or dishes'} value={query} onChange={e=>setQuery(e.target.value)} maxLength={100} placeholder={restaurant?'Search dishes…':'Search restaurants, cuisines or dishes…'}/></div>
@@ -72,18 +73,18 @@ export function ProfileEditor({profile,cart,busy,onSave,onSignOut}) {
   const [address,setAddress]=useState(profile.address||'')
   const [diet,setDiet]=useState(profile.diet==='eggetarian'?'egg':profile.diet||'any')
   const [allergens,setAllergens]=useState(profile.allergens||[])
-  const [budget,setBudget]=useState(String(profile.default_budget||500))
-  const changed=city!==profile.city||address.trim()!==(profile.address||'')||diet!==(profile.diet==='eggetarian'?'egg':profile.diet)||Number(budget)!==profile.default_budget||[...allergens].sort().join(',')!==[...(profile.allergens||[])].sort().join(',')
+  const legacyLimit=needsBudgetReset(profile)
+  const changed=city!==profile.city||address.trim()!==(profile.address||'')||diet!==(profile.diet==='eggetarian'?'egg':profile.diet)||legacyLimit||[...allergens].sort().join(',')!==[...(profile.allergens||[])].sort().join(',')
   const toggle=a=>setAllergens(old=>old.includes(a)?old.filter(x=>x!==a):[...old,a])
   return <section className="page-content profile-editor">
     <div className="section-heading"><div><h1>Food preferences</h1><p>Update your profile anytime. Genie and manual ordering share these preferences.</p></div></div>
-    <form onSubmit={e=>{e.preventDefault();onSave({city,address:address.trim(),diet,allergens,default_budget:Number(budget)})}}>
+    <form onSubmit={e=>{e.preventDefault();onSave(preferencePayload({city,address,diet,allergens}))}}>
       <div className="profile-grid">
         <div className="profile-card"><MapPin size={25}/><h3>Delivery location</h3><label>City<select value={city} onChange={e=>setCity(e.target.value)} required>{CITIES.map(c=><option key={c}>{c}</option>)}</select></label><label>Delivery address<textarea value={address} onChange={e=>setAddress(e.target.value)} required maxLength={500} rows={3}/></label><small>Simulated delivery uses city-level coordinates if your location changes.</small></div>
-        <div className="profile-card"><Leaf size={25}/><h3>Dietary preference</h3><label>Diet<select value={diet} onChange={e=>setDiet(e.target.value)}>{Object.entries(DIETS).filter(([key])=>key!=='eggetarian').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label><small>Applies to catalog, chat and every checkout.</small><h3 className="profile-budget-heading">Default budget</h3><label>Budget (INR)<input type="number" min={1} max={2000} step={1} required value={budget} onChange={e=>setBudget(e.target.value)}/></label><small>Includes delivery. Maximum ₹2,000.</small></div>
+        <div className="profile-card"><Leaf size={25}/><h3>Dietary preference</h3><label>Diet<select value={diet} onChange={e=>setDiet(e.target.value)}>{Object.entries(DIETS).filter(([key])=>key!=='eggetarian').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label><small>Applies to catalog, chat and every checkout.</small></div>
         <div className="profile-card profile-allergens"><h3>Allergen exclusions</h3><div className="allergen-options">{ALLERGENS.map(a=><button type="button" key={a} className={'pill '+(allergens.includes(a)?'selected':'')} aria-pressed={allergens.includes(a)} onClick={()=>toggle(a)}>{allergens.includes(a)&&<Check size={13}/>} {label(a)}</button>)}</div><small>These exclusions use the synthetic dataset labels, not a real-world food safety guarantee.</small></div>
       </div>
-      <div className="profile-info"><strong>Save changes</strong><p>Saving resets the current order's constraints and conversation to prevent stale recommendations. {cart.item_count>0?'You will be asked before clearing your current cart. ':''}Previous orders and your account stay unchanged.</p><div className="profile-editor-actions"><button type="submit" className="primary-button" disabled={busy||!changed||!address.trim()}>Save preferences</button><button type="button" className="secondary-button" disabled={busy} onClick={onSignOut}>Sign out</button></div></div>
+      <div className="profile-info"><strong>Save changes</strong>{legacyLimit&&<p role="status">Your account has a saved spending limit from the earlier version. Saving removes that personal limit; the evaluation order ceiling still applies. You can give Genie a new budget for any order.</p>}<p>Saving resets the current order's constraints and conversation to prevent stale recommendations. {cart.item_count>0?'You will be asked before clearing your current cart. ':''}Previous orders and your account stay unchanged.</p><div className="profile-editor-actions"><button type="submit" className="primary-button" disabled={busy||!changed||!address.trim()}>Save preferences</button><button type="button" className="secondary-button" disabled={busy} onClick={onSignOut}>Sign out</button></div></div>
     </form>
   </section>
 }

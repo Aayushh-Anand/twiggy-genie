@@ -34,3 +34,4 @@ Thumbs.db
 
 # Original archives
 *.zip
+backend/evaluation_results/

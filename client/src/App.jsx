@@ -218,9 +218,9 @@ function Workspace({token,initial,signOut}) {
   }
   function requestSave(form) {
     if(cart.item_count>0){
-      confirmAction('Save preferences and clear cart?','Your current cart and conversation will be reset so old preferences cannot affect a new order. Existing order history is preserved.','Save and clear',()=>saveProfile(form,true))
+      confirmAction('Save preferences and clear cart?','Your current cart and conversation will be reset so old preferences cannot affect a new order. Any legacy saved spending limit is removed. Existing order history is preserved.','Save and clear',()=>saveProfile(form,true))
     }else{
-      confirmAction('Save new preferences?','Your conversation and per-order restrictions will reset. Existing order history is preserved.','Save preferences',()=>saveProfile(form,false))
+      confirmAction('Save new preferences?','Your conversation and per-order restrictions will reset. Any legacy saved spending limit is removed. Existing order history is preserved.','Save preferences',()=>saveProfile(form,false))
     }
   }
   async function manualReview() {
@@ -271,10 +271,10 @@ function Workspace({token,initial,signOut}) {
   const logout=()=>confirmAction('Sign out?','Your saved cart and conversation remain linked to this account.','Sign out',()=>signOut())
   const nav=[{id:'chat',name:'Genie chat',icon:MessageCircle},{id:'browse',name:'Explore food',icon:Store},{id:'group',name:'Group order',icon:Users},{id:'orders',name:'My orders',icon:ShoppingBag},{id:'profile',name:'Preferences',icon:Settings2}]
   const suggestions=[
-    {icon:Wallet,title:'Within my budget',detail:'Find affordable dishes',prompt:'Recommend dishes including delivery within my default budget. Show prices and estimated arrival.'},
+    {icon:Wallet,title:'Affordable meals',detail:'Find good-value dishes',prompt:'Recommend affordable dishes including delivery, with prices and ETA. Do not add anything to my cart.'},
     {icon:Leaf,title:'Match my preferences',detail:'Diet and allergens',prompt:'Find dishes that match my diet and saved allergen exclusions. Give me a few options.'},
-    {icon:Clock3,title:'Something quick',detail:'Find a fast meal',prompt:'Find a meal that arrives within 30 minutes and fits my dietary preferences and budget.'},
-    {icon:CookingPot,title:'Surprise me',detail:'Let Genie choose',prompt:'Choose one dish that fits my dietary preferences, allergen exclusions and budget. Add one to my cart and prepare a preview. Do not place the order.'},
+    {icon:Clock3,title:'Something quick',detail:'Find a fast meal',prompt:'Find a meal that arrives within 30 minutes and fits my dietary preferences and current order constraints.'},
+    {icon:CookingPot,title:'Surprise me',detail:'Let Genie choose',prompt:'Choose one dish that fits my dietary preferences, allergen exclusions and current order constraints. Add one to my cart and prepare a preview. Do not place the order.'},
   ]
   return <div className="workspace">
     <aside className="sidebar">
@@ -292,7 +292,7 @@ function Workspace({token,initial,signOut}) {
       {page==='chat'?<>
         <div className="chat-scroll" ref={scroll}>
           {!messages.length&&!streaming?<div className="welcome">
-            <div className="welcome-banner"><div className="welcome-copy"><span className="welcome-kicker"><Sparkles size={15}/> YOUR PERSONAL FOOD ASSISTANT</span><h1>What are you<br/>craving today?</h1><p>Tell Genie what you like, your budget, and when you want it delivered.</p><span className="welcome-location"><MapPin size={15}/> Ordering in {profile.city||'your city'}</span></div></div>
+            <div className="welcome-banner"><div className="welcome-copy"><span className="welcome-kicker"><Sparkles size={15}/> YOUR PERSONAL FOOD ASSISTANT</span><h1>What are you<br/>craving today?</h1><p>Tell Genie what you like and when you want it delivered. Mention a budget if you have one.</p><span className="welcome-location"><MapPin size={15}/> Ordering in {profile.city||'your city'}</span></div></div>
             <div className="suggestion-heading"><h2>Try asking Genie</h2><button className="text-button" onClick={()=>setPage('browse')}>Browse food instead <ArrowRight size={14}/></button></div>
             <div className="suggestion-grid">{suggestions.map(({icon:Icon,title,detail,prompt})=><button disabled={busy} className="suggestion" key={title} onClick={()=>send(prompt)}><span className="suggestion-icon"><Icon size={21}/></span><span><strong>{title}</strong><small>{detail}</small></span><ArrowRight size={16}/></button>)}</div>
           </div>:<div className="conversation">
