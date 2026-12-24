@@ -1,3 +1,0 @@
-# Phase 6 already installed mcp==1.29.0 and its httpx dependency.
-# LangGraph v1 StateGraph API. Keep existing backend dependencies.
-langgraph>=1.0,<2

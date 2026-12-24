@@ -1,37 +1,32 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.ruff_cache/
-
-# Environment variables
+# Secrets and local environment files
 .env
 .env.*
 !.env.example
-
-
-# React
+genie.env
+*.pem
+*.key
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+# Frontend
 node_modules/
 dist/
-coverage/
-
-# Database
-*.db
-*.sqlite3
-
-# IDE
-.vscode/
-.idea/
-
-# Operating system
+# Generated evaluation evidence (can contain IDs, addresses and model output)
+evaluation_results/
+*.log
+# Archives and local clutter
+*.zip
 .DS_Store
 Thumbs.db
-
-# Logs
-*.log
+.idea/
+.vscode/
 
 # Original archives
 *.zip
+
 backend/evaluation_results/

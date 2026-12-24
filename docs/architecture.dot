@@ -1,0 +1,42 @@
+digraph TwiggyGenie {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.30", nodesep="0.35", ranksep="0.85", splines=ortho, fontname="DejaVu Sans", fontsize=22, label="Twiggy Genie  |  System architecture", labelloc=t, labeljust=l, fontcolor="#183A2C", dpi=170];
+  node [shape=box, style="rounded,filled", color="#A7BEB0", fillcolor="#F5F8F2", fontname="DejaVu Sans", fontcolor="#173A2D", fontsize=12, margin="0.20,0.12", penwidth=1.2];
+  edge [color="#55755F", arrowsize=0.8, penwidth=1.25, fontname="DejaVu Sans", fontsize=10, fontcolor="#476152"];
+  browser [label="React + Vite dashboard\nChat • manual catalog • cart • preferences\nVoice • group invites • orders", fillcolor="#DDEADC", color="#769C7F", penwidth=1.5];
+  external [label="External MCP client\nBearer JWT", fillcolor="#FDF5E7", color="#C7A36A"];
+  subgraph cluster_server {
+    label="FastAPI";
+    labelloc=t; labeljust=l; fontname="DejaVu Sans"; fontsize=15; fontcolor="#173A2D"; color="#BACBBF"; bgcolor="#F5F8F5"; style=rounded; margin=20;
+    rest [label="REST /api/*\nAuth • dashboard • catalog • group", fillcolor="#FFFFFF"];
+    genie [label="Genie /api/genie/*\nLangGraph · bounded tool calls\nExplicit confirmation gate", fillcolor="#DDEADC", color="#769C7F"];
+    mcp [label="/mcp  ·  Streamable HTTP\n12 typed, authenticated tools", fillcolor="#FFFFFF"];
+    bridge [label="MCP adapter\nValidate user + tool arguments", fillcolor="#FFFFFF"];
+    commerce [label="Shared commerce services\nDiet / allergens • budget • ETA\nCart versions • preview • order ownership", fillcolor="#274F3D", fontcolor="#FFFFFF", color="#274F3D", penwidth=1.5];
+    state [label="Conversation repository\nDurable memory + per-user lease", fillcolor="#FFFFFF"];
+    context [label="Context recommender\nTime and optional city weather", fillcolor="#FFFFFF"];
+    {rank=same; rest; genie; mcp;}
+    {rank=same; context; state; bridge;}
+    rest -> commerce;
+    genie -> mcp [constraint=false];
+    mcp -> bridge;
+    bridge -> commerce;
+    genie -> state;
+    rest -> context;
+    context -> commerce;
+  }
+  gemini [label="Google Gemini API\nNative function calling", fillcolor="#E7EFFB", color="#97B0D3"];
+  weather [label="Open-Meteo\nOptional city weather", fillcolor="#E7EFFB", color="#97B0D3"];
+  db [shape=cylinder, style=filled, label="PostgreSQL\nUser • restaurant • dish\nCart • preview • order\nConversation • group invite", fillcolor="#E7EFFB", color="#97B0D3", penwidth=1.5];
+  eval [label="Evaluation runner\n40 intents + catalog evidence\nJSON / CSV / HTML reports", fillcolor="#FDF5E7", color="#C7A36A"];
+  browser -> rest;
+  browser -> genie;
+  external -> mcp;
+  genie -> gemini [dir=both, constraint=false];
+  context -> weather [dir=both, constraint=false];
+  commerce -> db;
+  state -> db;
+  eval -> rest [style=dashed, color="#AD8860"];
+  eval -> genie [style=dashed, color="#AD8860"];
+  {rank=same; browser; external; eval;}
+  {rank=same; db; gemini; weather;}
+}
