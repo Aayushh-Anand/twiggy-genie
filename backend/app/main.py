@@ -19,6 +19,10 @@ from app.api.eval import router as eval_router
 from app.mcp.server import install_mcp
 
 from app.api.genie import router as genie_router
+from app.api.ui import router as ui_router
+from app.api.ui_manual import router as ui_manual_router
+from app.api.group import router as group_router
+from app.api.context import router as context_router
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,10 @@ app.include_router(users_router)
 app.include_router(commerce_router)
 app.include_router(eval_router)
 app.include_router(genie_router)
+app.include_router(ui_router)
+app.include_router(ui_manual_router)
+app.include_router(group_router)
+app.include_router(context_router)
 
 install_mcp(app)
 
