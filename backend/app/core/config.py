@@ -11,8 +11,8 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "Twiggy Genie API"
-    APP_VERSION: str = "0.3.0"
+    APP_NAME: str = "Twiggy Genie"
+    APP_VERSION: str = "0.6.0"
     APP_ENV: str = "development"
 
     DATABASE_URL: str

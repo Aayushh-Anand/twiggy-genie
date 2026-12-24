@@ -15,6 +15,9 @@ from app.api.auth import router as auth_router
 from app.api.users import router as users_router
 from app.api.commerce import router as commerce_router
 
+from app.api.eval import router as eval_router
+from app.mcp.server import install_mcp
+
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +47,10 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(commerce_router)
+
+app.include_router(eval_router)
+
+install_mcp(app)
 
 
 @app.get("/")

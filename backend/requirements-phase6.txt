@@ -1,0 +1,2 @@
+# Official MCP Python SDK, pinned to the tested v1 interface.
+mcp==1.29.0
