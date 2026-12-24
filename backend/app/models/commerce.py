@@ -20,6 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+
 class Cart(Base):
     __tablename__ = "carts"
 
@@ -40,6 +41,13 @@ class Cart(Base):
 
     version: Mapped[int] = mapped_column(
         Integer, default=0, nullable=False
+    )
+
+    constraints: Mapped[dict] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default="{}",
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -80,6 +88,7 @@ class CartItem(Base):
     quantity: Mapped[int] = mapped_column(
         Integer, nullable=False
     )
+
 
 
 class OrderPreview(Base):

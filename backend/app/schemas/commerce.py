@@ -9,6 +9,14 @@ DietType = Literal[
     "any", "veg", "nonveg", "egg", "jain"
 ]
 
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    field_validator,
+)
+
 
 class RestaurantResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -71,8 +79,22 @@ class PreviewRequest(BaseModel):
     )
 
 
+
 class PlaceOrderRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid"
+    )
 
     confirmation_id: UUID
-    confirmed: Literal[True]
+    confirmed: StrictBool
+
+    @field_validator("confirmed")
+    @classmethod
+    def require_confirmation(cls, value):
+        if value is not True:
+            raise ValueError(
+                "Explicit confirmation is required"
+            )
+
+        return value
+

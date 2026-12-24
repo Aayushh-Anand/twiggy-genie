@@ -1,4 +1,3 @@
-
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -7,6 +6,19 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+
+
+from app.schemas.guardrails import OrderConstraints
+
+from app.services.guardrail_service import (
+    resolve_constraints,
+    validate_dish_constraints,
+    validate_total,
+    validate_eta,
+)
+
+from app.core.audit import audit_event
+
 
 from app.models import (
     User,
@@ -268,6 +280,42 @@ def search_dishes(
     limit=30,
     offset=0,
 ):
+    cart = db.scalar(
+    select(Cart).where(
+        Cart.user_id == user.id
+    )
+    )
+
+    stored = (
+    get_requested_constraints(cart)
+    if cart is not None
+    else OrderConstraints()
+    )
+
+    effective = resolve_constraints(
+    user, stored
+    )
+
+    max_spice = min(
+    max_spice,
+    effective["max_spice"],
+    )
+
+    exclude_allergens = sorted(
+    normalize_allergens(exclude_allergens)
+    | set(effective["exclude_allergens"])
+    )
+
+    stored_eta = effective["max_eta_minutes"]
+
+    if stored_eta is not None:
+        max_eta_minutes = min(
+        stored_eta,
+        max_eta_minutes
+        if max_eta_minutes is not None
+        else stored_eta,
+    )
+
     stmt = (
         select(Dish, Restaurant)
         .join(
@@ -305,7 +353,7 @@ def search_dishes(
             Dish.name.ilike(f"%{query}%")
         )
 
-    budget = effective_budget(user)
+    budget = effective["budget"]
 
     price_limit = max(0, budget - DELIVERY_FEE)
 
@@ -325,6 +373,18 @@ def search_dishes(
     results = []
 
     for dish, restaurant in db.execute(stmt):
+        if (
+            dish.veg_type
+            not in effective["allowed_veg_types"]
+            ):
+            continue
+
+        if (
+            effective["jain_required"]
+            and not dish.jain_friendly
+            ):
+            continue
+        
         if not dish_allowed(
             dish,
             user,
@@ -370,6 +430,71 @@ def search_dishes(
         results.append(result)
 
     return results[offset:offset + limit]
+
+
+def get_requested_constraints(cart):
+    return OrderConstraints.model_validate(
+        cart.constraints or {}
+    )
+
+
+def get_effective_constraints(cart, user):
+    return resolve_constraints(
+        user,
+        get_requested_constraints(cart),
+    )
+
+
+def view_constraints(db, user):
+    cart = get_locked_cart(db, user)
+
+    result = {
+        "requested": (
+            get_requested_constraints(cart)
+            .model_dump()
+        ),
+        "effective": (
+            get_effective_constraints(cart, user)
+        ),
+        "cart_version": cart.version,
+    }
+
+    db.commit()
+
+    return result
+
+
+def set_constraints(db, user, constraints):
+    cart = get_locked_cart(db, user)
+
+    effective = resolve_constraints(
+        user, constraints
+    )
+
+    cart.constraints = constraints.model_dump()
+    cart.version += 1
+
+    db.flush()
+
+    if cart_rows(db, cart):
+        validate_cart(db, cart, user)
+
+    result = {
+        "requested": cart.constraints,
+        "effective": effective,
+        "cart_version": cart.version,
+    }
+
+    db.commit()
+
+    audit_event(
+        "constraints_updated",
+        user_id=user.id,
+        outcome="allowed",
+    )
+
+    return result
+
 
 
 # ==========================================
@@ -425,6 +550,10 @@ def cart_rows(db, cart):
 
 def cart_snapshot(db, cart, user):
     rows = cart_rows(db, cart)
+
+    effective = get_effective_constraints(
+        cart, user
+    )
 
     items = []
     subtotal = 0
@@ -489,10 +618,13 @@ def cart_snapshot(db, cart, user):
         "subtotal": subtotal,
         "delivery_fee": delivery_fee,
         "total": subtotal + delivery_fee,
-        "budget": effective_budget(user),
+        "budget": effective["budget"],
+        "requested_constraints": (
+            get_requested_constraints(cart).model_dump()
+        ),
+        "effective_constraints": effective,
         "delivery": delivery,
     }
-
 
 def validate_cart(
     db,
@@ -500,29 +632,85 @@ def validate_cart(
     user,
     requested_budget=None,
 ):
-    rows = cart_rows(db, cart)
+    rows = db.execute(
+    select(CartItem, Dish)
+    .join(
+        Dish,
+        CartItem.dish_id == Dish.id,
+    )
+    .where(
+        CartItem.cart_id == cart.id
+    )
+    .order_by(CartItem.dish_id)
+    .with_for_update(of=Dish)
+    .execution_options(
+        populate_existing=True
+    )
+    ).all()
 
     if not rows:
         fail("Cart is empty", 422)
 
-    restaurant = db.get(
-        Restaurant, cart.restaurant_id
+    restaurant = db.scalar(
+    select(Restaurant)
+    .where(
+        Restaurant.id == cart.restaurant_id
+    )
+    .with_for_update()
+    .execution_options(
+        populate_existing=True
+    )
     )
 
     validate_restaurant(restaurant, user)
 
+    effective = get_effective_constraints(
+        cart, user
+    )
+
+    if requested_budget is not None:
+        effective["budget"] = min(
+            effective["budget"],
+            requested_budget,
+        )
+
     for item, dish in rows:
-        if dish.restaurant_id != cart.restaurant_id:
+        if (
+            dish.restaurant_id
+            != cart.restaurant_id
+        ):
             fail("Mixed restaurant cart", 409)
 
+        # Preserve Phase 4 profile validation.
         validate_dish(dish, user)
 
-    snapshot = cart_snapshot(db, cart, user)
+        # Enforce Phase 5 request constraints.
+        validate_dish_constraints(
+            dish,
+            user,
+            effective,
+        )
 
-    validate_budget(
+    snapshot = cart_snapshot(
+        db, cart, user
+    )
+
+    validate_total(
         snapshot["total"],
         user,
-        requested_budget,
+        effective,
+    )
+
+    validate_eta(
+        snapshot["delivery"],
+        user,
+        effective,
+    )
+
+    snapshot["budget"] = effective["budget"]
+
+    snapshot["effective_constraints"] = (
+        effective
     )
 
     return snapshot
@@ -686,10 +874,10 @@ def clear_cart(db, user):
 
     return result
 
-
 # ==========================================
 # ORDER PREVIEW AND CONFIRMATION
 # ==========================================
+
 
 def checkout_snapshot(
     db,
@@ -699,11 +887,20 @@ def checkout_snapshot(
     max_eta_minutes=None,
 ):
     snapshot = validate_cart(
-        db, cart, user, budget
+        db,
+        cart,
+        user,
+        budget,
     )
 
-    if not user.address or not user.address.strip():
-        fail("Delivery address is required", 422)
+    if (
+        not user.address
+        or not user.address.strip()
+    ):
+        fail(
+            "Delivery address is required",
+            422,
+        )
 
     if snapshot["delivery"] is None:
         fail(
@@ -711,28 +908,46 @@ def checkout_snapshot(
             422,
         )
 
-    if (
-        max_eta_minutes is not None
-        and snapshot["delivery"]["eta_minutes"]
-        > max_eta_minutes
-    ):
-        fail(
-            "Estimated delivery exceeds "
-            "the requested time limit",
-            422,
+    effective = snapshot[
+        "effective_constraints"
+    ]
+
+    if max_eta_minutes is not None:
+        existing_limit = effective[
+            "max_eta_minutes"
+        ]
+
+        effective["max_eta_minutes"] = min(
+            existing_limit
+            if existing_limit is not None
+            else max_eta_minutes,
+            max_eta_minutes,
         )
 
-    snapshot["delivery_address"] = user.address
+    validate_eta(
+        snapshot["delivery"],
+        user,
+        effective,
+    )
+
+    snapshot["delivery_address"] = (
+        user.address
+    )
+
     snapshot["delivery_city"] = user.city
     snapshot["delivery_lat"] = user.lat
     snapshot["delivery_lng"] = user.lng
     snapshot["diet"] = user.diet
+
     snapshot["allergens"] = sorted(
         normalize_allergens(user.allergens)
     )
 
     snapshot["requested_budget"] = budget
-    snapshot["max_eta_minutes"] = max_eta_minutes
+
+    snapshot["max_eta_minutes"] = (
+        max_eta_minutes
+    )
 
     return snapshot
 
@@ -864,6 +1079,7 @@ def place_order(db, user, confirmation_id):
     )
 
     cart.restaurant_id = None
+    cart.constraints = {}
     cart.version += 1
 
     db.flush()
@@ -871,6 +1087,12 @@ def place_order(db, user, confirmation_id):
     result = order_response(db, order)
 
     db.commit()
+
+    audit_event(
+    "order_placed",
+    user_id=user.id,
+    outcome="allowed",
+    )
 
     return result
 

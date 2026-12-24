@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
 from app.models import User
+from app.schemas.guardrails import OrderConstraints
 
 from app.schemas.commerce import (
     DietType,
@@ -253,4 +254,47 @@ def cancel(
 ):
     return service.cancel_order(
         db, user, order_id
+    )
+
+@router.get(
+    "/cart/constraints",
+    tags=["Guardrails"],
+)
+def get_constraints(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return service.view_constraints(
+        db, user
+    )
+
+
+@router.put(
+    "/cart/constraints",
+    tags=["Guardrails"],
+)
+def update_constraints(
+    data: OrderConstraints,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return service.set_constraints(
+        db,
+        user,
+        data,
+    )
+
+
+@router.delete(
+    "/cart/constraints",
+    tags=["Guardrails"],
+)
+def reset_constraints(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return service.set_constraints(
+        db,
+        user,
+        OrderConstraints(),
     )
