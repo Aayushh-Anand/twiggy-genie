@@ -174,6 +174,6 @@ ChatGPT assisted development across the following areas.
 
 ## Author
 
-**Aayush Anand** — B.Tech Artificial Intelligence & Machine Learning
+**Ayush Anand** — B.Tech Artificial Intelligence & Machine Learning
 
 Full-stack development · Agentic AI · MCP integration · Backend engineering
