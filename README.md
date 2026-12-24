@@ -76,7 +76,7 @@ twiggy-genie/
 │   ├── scripts/           # Data management utilities
 │   ├── alembic.ini
 │   └── requirements.txt   # Consolidated Python dependencies
-├── frontend/
+├── client/
 │   ├── public/
 │   ├── src/
 │   ├── index.html
