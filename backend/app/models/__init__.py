@@ -2,6 +2,7 @@
 from app.models.restaurant import Restaurant
 from app.models.dish import Dish
 from app.models.user import User
+from app.models.genie import AgentConversation
 
 from app.models.commerce import (
     Cart,
@@ -20,4 +21,5 @@ __all__ = [
     "OrderPreview",
     "Order",
     "OrderItem",
+    "AgentConversation",
 ]
