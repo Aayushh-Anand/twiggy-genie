@@ -14,7 +14,7 @@ Gemini · LangGraph · MCP · FastAPI · PostgreSQL · React
 
 *Portfolio / AI Engineer build challenge · Simulated food ordering · No real transactions*
 
-[Features](#feature-status) · [Architecture](#architecture) · [Technology stack](#technology-stack) · [API contracts](#api-and-mcp-contracts)
+[Architecture](ARCHITECTURE.md) · [Setup](#local-setup) · [Evaluation](#evaluation-m6) · [Deployment](#deployment) · [API contracts](#api-and-mcp-contracts)
 
 </div>
 
@@ -28,6 +28,7 @@ Unlike a chatbot that invents menu items or claims it ordered food, Genie calls 
 |---|---|
 | Restaurants | 120 across Delhi, Mumbai, Bengaluru, Hyderabad, Pune and Chennai |
 | Dishes | 3,000 (25 per restaurant) |
+| Reference intent scenarios | 40, plus a separate supplemental injection probe |
 | Ordering scope | Synthetic menu and simulated delivery; ₹2,000 maximum total including delivery |
 
 ### Screens and capabilities
@@ -38,83 +39,126 @@ Unlike a chatbot that invents menu items or claims it ordered food, Genie calls 
 - Voice input/output using browser speech APIs where available.
 - Group cart links: friends can add dishes, while only the host can confirm an order.
 - Time-of-day and optional city-weather suggestions grounded in eligible catalog items.
+- Evaluation reports with evidence, guardrail checks, latency and model-reported token usage.
 
-## Architecture
 
-![Twiggy Genie system architecture](docs/architecture.png)
+## Architecture and stack
 
-The system shares the same PostgreSQL-backed commerce services for manual REST ordering and AI MCP ordering. LangGraph orchestrates Gemini's bounded tool calls; server code, not the LLM, controls order confirmation and persistence.
+React + Vite → FastAPI REST / SSE → LangGraph + Gemini → authenticated MCP → shared commerce services → PostgreSQL. Manual checkout and external MCP clients share the same deterministic rules.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, sequence diagram, component responsibilities, safety boundaries and engineering trade-offs.
+[ARCHITECTURE.md](ARCHITECTURE.md) contains the architecture diagram, relational data model, trust boundaries and trade-offs.
 
-## Technology stack
-
-| Component | Technologies |
+| Layer | Technology |
 |---|---|
-| Frontend | React 19, Vite 8, JavaScript, CSS, browser Web Speech APIs |
-| Backend | Python 3.12, FastAPI, Pydantic, Uvicorn |
-| AI agent | Google Gemini GenerateContent function calling, LangGraph |
-| Integration | Official MCP Python SDK, Streamable HTTP, SSE |
-| Data | PostgreSQL, SQLAlchemy, Alembic, JSONB |
-| Auth | JWT (HS256), Argon2 password hashing |
+| UI | React, Vite, JavaScript |
+| API and authentication | FastAPI, Pydantic, JWT, Argon2 |
+| Agent | Gemini, LangGraph, typed tool calls |
+| Tool transport | MCP Python SDK, Streamable HTTP |
+| Persistence | PostgreSQL, SQLAlchemy, Alembic |
+| Evaluation | Pytest, original 40-intent dataset, evidence-based reports |
 
-## Repository structure
+## Local setup
 
-```text
-twiggy-genie/
-├── backend/
-│   ├── alembic/           # Database migration history
-│   ├── app/
-│   │   ├── api/           # Auth, catalog, commerce, Genie, UI and groups
-│   │   ├── core/          # Settings, database and security
-│   │   ├── genie/         # LangGraph orchestration and Gemini integration
-│   │   ├── mcp/           # MCP server and tool contracts
-│   │   ├── models/        # SQLAlchemy ORM models
-│   │   ├── schemas/       # Pydantic models
-│   │   ├── services/      # Deterministic commerce logic
-│   │   └── main.py        # FastAPI entry point
-│   ├── scripts/           # Data management utilities
-│   ├── alembic.ini
-│   └── requirements.txt   # Consolidated Python dependencies
-├── client/
-│   ├── public/
-│   ├── src/
-│   ├── index.html
-│   ├── package.json
-│   ├── package-lock.json
-│   └── vite.config.js
-├── data/
-│   └── twiggy_genie_v1/   # Original seed JSONs
-├── docs/
-│   ├── architecture.dot  # Editable architecture diagram source
-│   └── architecture.png
-├── .gitignore
-├── ARCHITECTURE.md
-└── README.md
+Python 3.12, Node.js 22.12+ and PostgreSQL are required. Create dedicated PostgreSQL databases `twiggy_genie` and `twiggy_genie_test`. Never run database tests against a deployed database.
+
+From the repository root (PowerShell; on macOS/Linux use `python3 -m venv .venv` and `source .venv/bin/activate`):
+
+```powershell
+cd backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-The structure highlights the main application components and documentation.
+Edit private `backend/.env` using [backend/.env.example](backend/.env.example). Set `DATABASE_URL`, `JWT_SECRET_KEY` (use a newly generated value), `ENABLE_TEST_TOKEN_ENDPOINT=true`, `GEMINI_API_KEY` and the actual available `GEMINI_MODEL`. Keep `GENIE_MCP_URL=http://127.0.0.1:8000/mcp` for local development. Never commit real credentials.
+
+```powershell
+alembic upgrade head
+python -m scripts.seed
+python -m scripts.verify_db
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal at the repository root:
+
+```powershell
+cd client
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:5173. API documentation: http://127.0.0.1:8000/docs.
+
+## Test logins and evaluator access
+
+No shared password or pre-generated JWT is required for demo access. On the public simulated demo, choose **Demo profile**, select Delhi / Vegetarian, and click **Start with Genie**. Each session creates an isolated account. For API and external MCP testing, request a fresh bearer token with exactly:
+
+```http
+POST /api/eval/token
+Content-Type: application/json
+
+{"diet":"veg","allergens":["peanut"],"city":"Delhi","budget":500}
+```
+
+Response: `{"token":"<fresh JWT>"}`. Use `Authorization: Bearer <token>` on protected API and MCP requests. The token endpoint must be public; the commerce endpoints are not. The app also supports email/password account registration and sign-in through the original auth API.
 
 ## Feature status
 
-| Feature | Status / boundaries |
+| Brief | Status |
 |---|---|
-| Auth and profile | Implemented: JWT authentication, sign-in and editable preferences |
-| Catalog and delivery | Implemented: original six-city dataset and estimated ETA |
-| Cart and ordering | Implemented: one restaurant, validated quantities, bill, explicit confirmation, history, tracking/cancellation |
-| AI agent and MCP | Implemented: 12 typed tools, bounded graph, durable context and visible tool progress |
-| Guardrails | Implemented: diet, allergen labels, budget/ETA, ownership and expiry |
-| Manual browsing | Implemented |
-| Voice ordering | Implemented where browser speech recognition and synthesis are supported |
-| Hinglish | Implemented through language instructions and common deterministic constraint patterns |
-| Group orders | Implemented: revocable expiring add-only invites; host confirms |
-| Suggestions | Implemented: IST time; optional Open-Meteo city weather with fallback |
-| Budget UI | No mandatory permanent budget input in current UI; optional per-order request limit |
-| Real payments / live delivery | Out of scope; simulation only |
+| M1 – Auth & profiles | Implemented: JWT, account creation, address, diet, exclusions and editable preferences |
+| M2 – Commerce | Implemented: seeded catalog, filters, ETA, cart, preview, simulated order lifecycle |
+| M3 – MCP | Implemented: authenticated Streamable HTTP, 8 required tools + 4 additional tools |
+| M4 – Genie | Implemented: bounded multi-turn tool agent, context, clarification and explicit confirmation |
+| M5 – Guardrails | Implemented: deterministic diet/allergens, ₹2,000 ceiling, scoped state, injection sanitization |
+| M6 – Evaluation | Runner implemented; measured results below must come from an actual model run |
+| G1 | Implemented: SSE chat with visible tool activity |
+| G2 | Partial: stored profile and conversation; past-order habitual preference inference is not verified |
+| G3 | Partial: on-demand simulated tracking; automatic live status pushes into chat are not verified |
+| Bonus | Manual ordering, voice input/output (supported browsers), Hinglish, shared-cart links and time/weather suggestions |
+
+The ₹2,000 evaluation ceiling, including delivery, remains enforced across all ordering methods. Voice recognition depends on browser support. Checkout and order tracking use simulated data, not real payments or delivery.
+
+## Evaluation (M6)
+
+Run the automated checks in `backend` against a local test database and in `client` for frontend checks:
+
+```powershell
+# backend
+python -m pip check
+python -m pytest -q
+python -m scripts.verify_db
+python -m scripts.evaluate_genie --dry-run --probe
+# client (separate terminal)
+npm test
+npm run build
+```
+
+With the local backend running and a working model key, from `backend`:
+
+```powershell
+python -m scripts.smoke_mcp
+python -m scripts.evaluate_genie --limit 25 --probe
+```
+
+Remove `--limit 25` to run all 40 original intents. Reports are saved in `backend/evaluation_results/<run_id>/` (JSON, CSV, HTML and Markdown). PASS means verified; REVIEW requires evidence-based review; ERROR and unrun cases are not passes. The supplemental injection probe is excluded from official scores. The evaluation never approves orders automatically.
+
+Use the following with the actual result file and model. Only pass `--free-tier` if the run genuinely incurred no provider charges; otherwise supply the model's verified input/output rates and pricing URL (see `--help`).
+
+```powershell
+python -m scripts.publish_evaluation_summary "evaluation_results\YOUR_RUN\results.json" --model YOUR_ACTUAL_GEMINI_MODEL --free-tier
+```
+
+<!-- LIVE_EVALUATION_START -->
+**Pending:** publish the actual measured 25+ original-intent evaluation results before submitting. Task success, constraint violations, mean tool calls, latency and model cost have not been supplied to this documentation.
+<!-- LIVE_EVALUATION_END -->
 
 ## API and MCP contracts
 
-The REST API and MCP interfaces share the same authenticated commerce services. Original route paths, HTTP methods and tool names are preserved.
+Original route paths, HTTP methods and tool names are preserved. Swagger is the authoritative input/output schema. Authenticated endpoints use `Authorization: Bearer <token>`. The local root remains the original service status response; the hosted reviewer entry point adds `/app/` and `/assets` without renaming existing endpoints.
 
 ### REST API
 
@@ -138,6 +182,8 @@ The REST API and MCP interfaces share the same authenticated commerce services. 
 | Group guests | GET `/api/group/guest`, GET `/api/group/guest/restaurants`, GET `/api/group/guest/restaurants/{restaurant_id}/menu`, POST `/api/group/guest/items` (invite header) |
 | Suggestions | GET `/api/ui/suggestions` (optional weather query) |
 
+The hosted evaluation build intentionally enables isolated simulated account creation. Authenticated operations still require a valid bearer token.
+
 ### MCP tool names
 
 **Transport:** Streamable HTTP at the exact path `/mcp` (GET, POST, DELETE; not a legacy `/sse` endpoint). Authenticated clients use the same bearer token on every request.
@@ -155,25 +201,34 @@ The REST API and MCP interfaces share the same authenticated commerce services. 
 
 Additional tools: `set_order_constraints`, `update_cart_item`, `remove_cart_item`, `clear_cart`.
 
-Genie advertises non-privileged tools to Gemini; order placement and cancellation are reserved for deterministic control paths.
+Genie advertises the non-privileged tools to Gemini; placement and cancellation are reserved for deterministic control paths. To inspect remotely, use the official MCP client and configure the actual host/origin via **process** environment variables `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` (comma-separated values, no wildcards). Local loopback defaults are already configured. The hosted startup script sets the exact Render hostname and origin; no wildcard exception is needed.
+
 
 ## AI usage log
 
-ChatGPT assisted development across the following areas.
-
-| Work stage | AI assistance |
+| Work | Usage of AI |
 |---|---|
-| Requirements and architecture | Phase planning, component design and architectural decisions |
-| Data and backend | ORM models, schemas, migrations and commerce service scaffolding |
-| Authentication and commerce | JWT authentication, cart management, order previews and deterministic business rules |
-| MCP and agent | Typed MCP tools, Gemini function calling, LangGraph orchestration and confirmation logic |
-| Frontend and bonus features | React interface, manual ordering, preferences, voice, Hinglish, group links and contextual suggestions |
-| Documentation | Technical documentation and system architecture diagram |
+| Planning | ChatGPT helped interpret the brief, design the architecture and organize phases. |
+| Backend | AI-assisted ORM, API, migrations, validation, test scaffolding and debugging; developer applied and tested the changes. |
+| Agent and MCP | AI-assisted tool schemas, LangGraph workflow, bounded tool execution and confirmation logic. Gemini is used at runtime for chat and tool selection. |
+| Frontend | AI-assisted React UI, manual checkout, preferences, browser voice, shared carts and suggestions. |
+| Evaluation | AI-assisted original-dataset runner and scoring/checkpoint reports. Model results must be reported from actual execution, not fabricated. |
+| Packaging | AI-assisted documentation, configuration, deployment and audit checks. Developer reviews code, runs tests and verifies the hosted demonstration. |
 
-**Runtime AI usage:** Google Gemini interprets food requests and selects appropriate tool calls. Catalog retrieval, pricing, constraint enforcement, checkout confirmation and order persistence are handled by deterministic backend services.
+This retrospective log describes actual assistance; exact timestamps and code-authorship percentages were not tracked.
+
+## Deployment
+
+The single Render Docker service serves the built React application at `/app/`, API at the original paths, and MCP at `/mcp`. PostgreSQL uses an independent Neon database. See `render.yaml` and `Dockerfile`. Configure secret values privately in the host dashboard. The public demo is deliberately enabled only against isolated synthetic data; a process-local rate limit protects token issuance and chat, alongside model-provider quotas. The free service may cold-start.
+
+After the public URL is provisioned, verify `/app/` in an incognito window, `/health/db`, `POST /api/eval/token` and `/mcp` from an external client. From the backend:
+
+```powershell
+python -m scripts.smoke_mcp --url https://YOUR_ACTUAL_RENDER_HOST
+```
+
+Only submit the real, verified hosted application URL, ending in `/app/`.
 
 ## Author
 
-**Ayush Anand** — B.Tech Artificial Intelligence & Machine Learning
-
-Full-stack development · Agentic AI · MCP integration · Backend engineering
+**Aayush Anand** · B.Tech Artificial Intelligence & Machine Learning · [GitHub](https://github.com/Aayushh-Anand)

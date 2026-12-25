@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/db
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_TEST_TOKEN_ENDPOINT
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: PUBLIC_DEMO_DAILY_CHAT_LIMIT
+        value: "400"

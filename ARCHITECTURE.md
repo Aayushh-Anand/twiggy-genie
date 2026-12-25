@@ -2,9 +2,17 @@
 
 Twiggy Genie is a **simulated, constraint-aware food ordering platform** with an AI agent and a manual ordering interface. Its key design decision is that the LLM can propose tool calls, but deterministic backend services and PostgreSQL own prices, eligibility, cart state and order creation.
 
-![Twiggy Genie architecture](docs/architecture.png)
-
-*Editable Graphviz source: [docs/architecture.dot](docs/architecture.dot).*
+```mermaid
+flowchart LR
+    U[Browser / React] --> A[FastAPI REST and SSE]
+    X[External MCP client] --> M[Authenticated /mcp]
+    A --> G[Genie / LangGraph]
+    G <--> L[Gemini]
+    G --> M
+    A --> C[Shared commerce services]
+    M --> C
+    C --> P[(PostgreSQL)]
+```
 
 ## 1. Components and responsibility
 
@@ -189,7 +197,7 @@ Alembic revisions are the source of schema history; head in the supplied backend
 | LLM isolation | Only known tool names and typed arguments; tool descriptions/catalog values treated as data; sanitized observations omit descriptions and approval credentials from model context. No real-world allergy guarantee |
 | Group invites | Random capability token; only hash stored with expiry/revocation, host cart and profile checks; guest can read redacted cart/add items, not pay or confirm |
 | Auth secrets | Password hashing (Argon2 via pwdlib); HS256 JWT secret and Gemini key stay in backend environment |
-| Hosted review | Same-origin HTTPS, local MCP loopback, open demo and registration issuance blocked by hosted entry point; existing accounts sign in |
+| Hosted review | Same-origin HTTPS, local MCP loopback, public simulated token issuance with bounded request limits; authenticated commerce and MCP |
 
 ## 5. Project trade-offs
 
@@ -202,10 +210,16 @@ Alembic revisions are the source of schema history; head in the supplied backend
 | One restaurant per cart; ₹2,000 challenge ceiling | Matches existing commerce guardrails and evaluator | Larger orders/higher-budget mode intentionally deferred |
 | Explicit confirmation + stored preview | Prevents accidental order creation, stale or cross-user approval | Adds a preview round-trip; expired/changed preview must be regenerated |
 | Optional browser speech | No separate audio pipeline or audio file storage | Browser support, voice availability, vendor processing and language recognition vary; keyboard fallback |
-| Same-origin hosted build, one worker | Simplifies proxying, cookies/token origin and low-cost hosting | Not a horizontally scaled deployment; cold starts and provider quota remain. Need rate limiting, monitoring, credential rotation and more testing for general public use |
+| Same-origin hosted build, one worker | Simplifies proxying, cookies/token origin and low-cost hosting | Not a horizontally scaled deployment; cold starts and provider quota remain. Process-local request limits reset on restart; provider quotas, monitoring and further hardening remain necessary |
 
 ## 6. Evaluation methodology
 
 The `evaluation` package does not assume a polite reply is a correct result. It creates a fresh evaluation profile, reads initial state, sends one original request, then reads post-turn cart/orders and conversation. It checks catalog IDs/prices, applicable constraints, preview integrity, unauthorized placement and available tool evidence; ambiguous semantic outcomes are explicitly REVIEW. ERROR means an execution or verification failure. FAIL takes precedence when an observed violation exists. Original scenario IDs are kept, and the supplemental injection probe is excluded from the official denominator.
 
 The runner saves redacted JSON checkpoints, CSV and HTML/Markdown reports. Strict pass rate uses all planned official scenarios; resolved pass rate uses only PASS and FAIL cases. Report coverage and unresolved cases alongside any score. It never automatically confirms a preview. Existing smoke scripts independently exercise actual simulated approval/cancellation, MCP ownership and shared cart features.
+
+## 7. Deployment topology
+
+The Docker build compiles the existing React client with simulated demo login enabled. `app.hosted:app` serves the browser at `/app/` and preserves the original API root, REST routes, OpenAPI and exact `/mcp` path. Public `POST /api/eval/token` mints independent simulated users; authenticated operations retain their bearer and ownership checks. The hosted entry adds bounded process-local request limits without buffering chat streams or modifying MCP.
+
+Uvicorn binds the platform port, and Genie connects to the same port over loopback. The external service hostname/origin is explicitly allowed by MCP transport security. Neon PostgreSQL persists data independently of the Render web container. Gemini and optional weather requests are outbound. Startup upgrades the schema and seeds only an empty catalog; unexpected counts fail rather than silently replace data. Free hosting can sleep, so model and platform availability must be verified before submission.
