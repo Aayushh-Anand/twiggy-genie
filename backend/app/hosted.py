@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.genie.settings import get_genie_settings
 from app.core.public_demo import PublicDemoGuard
 from app.main import app as application
+from starlette.responses import RedirectResponse
 
 
 def create_hosted_app(frontend: Path):
@@ -27,7 +28,22 @@ def create_hosted_app(frontend: Path):
     # Vite built assets and existing image URLs use the same origin.
     application.mount("/assets", StaticFiles(directory=frontend / "assets"), name="client-assets")
     application.mount("/app", StaticFiles(directory=frontend, html=True), name="client")
-    return PublicDemoGuard(application)
+    guarded_app = PublicDemoGuard(application)
+
+    async def hosted_app(scope, receive, send):
+        if (
+            scope["type"] == "http"
+            and scope["path"] == "/"
+            and scope["method"] in {"GET", "HEAD"}
+        ):
+            return await RedirectResponse(
+                url="/app/",
+                status_code=307,
+            )(scope, receive, send)
+
+        return await guarded_app(scope, receive, send)
+
+    return hosted_app
 
 
 app = create_hosted_app(Path(__file__).resolve().parents[2] / "client" / "dist")
