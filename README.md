@@ -14,6 +14,10 @@ Gemini · LangGraph · MCP · FastAPI · PostgreSQL · React
 
 *Portfolio / AI Engineer build challenge · Simulated food ordering · No real transactions*
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Launch_Twiggy_Genie-238636?logo=render&logoColor=white)](https://twiggy-genie-th0p.onrender.com/)
+
+**[Launch Twiggy Genie](https://twiggy-genie-th0p.onrender.com/)** · [API Docs](https://twiggy-genie-th0p.onrender.com/docs)
+
 [Architecture](ARCHITECTURE.md) · [Setup](#local-setup) · [Evaluation](#evaluation-m6) · [Deployment](#deployment) · [API contracts](#api-and-mcp-contracts)
 
 </div>
@@ -94,7 +98,7 @@ Open http://127.0.0.1:5173. API documentation: http://127.0.0.1:8000/docs.
 
 ## Test logins and evaluator access
 
-No shared password or pre-generated JWT is required for demo access. On the public simulated demo, choose **Demo profile**, select Delhi / Vegetarian, and click **Start with Genie**. Each session creates an isolated account. For API and external MCP testing, request a fresh bearer token with exactly:
+No shared password or pre-generated JWT is required for demo access. On the [public simulated demo](https://twiggy-genie-th0p.onrender.com/), choose **Demo profile**, select Delhi / Vegetarian, and click **Start with Genie**. Each session creates an isolated account. For API and external MCP testing, request a fresh bearer token with exactly:
 
 ```http
 POST /api/eval/token
@@ -158,13 +162,13 @@ python -m scripts.publish_evaluation_summary "evaluation_results\YOUR_RUN\result
 
 ## API and MCP contracts
 
-Original route paths, HTTP methods and tool names are preserved. Swagger is the authoritative input/output schema. Authenticated endpoints use `Authorization: Bearer <token>`. The local root remains the original service status response; the hosted reviewer entry point adds `/app/` and `/assets` without renaming existing endpoints.
+Original route paths, HTTP methods and tool names are preserved. Swagger is the authoritative input/output schema. Authenticated endpoints use `Authorization: Bearer <token>`. The local root remains the original service status response; the hosted root redirects visitors to `/app/`. The built UI and `/assets` use the same origin as the original REST API and MCP endpoints.
 
 ### REST API
 
 | Domain | Method and exact path |
 |---|---|
-| Health | GET `/`, GET `/health`, GET `/health/db` |
+| Health | GET `/` (local status; hosted frontend redirect), GET `/health`, GET `/health/db` |
 | Authentication | POST `/api/auth/register`, POST `/api/auth/login`, POST `/api/auth/test-token` |
 | Evaluation | POST `/api/eval/token` |
 | Profile | GET, PUT `/api/users/me` |
@@ -219,15 +223,25 @@ This retrospective log describes actual assistance; exact timestamps and code-au
 
 ## Deployment
 
-The single Render Docker service serves the built React application at `/app/`, API at the original paths, and MCP at `/mcp`. PostgreSQL uses an independent Neon database. See `render.yaml` and `Dockerfile`. Configure secret values privately in the host dashboard. The public demo is deliberately enabled only against isolated synthetic data; a process-local rate limit protects token issuance and chat, alongside model-provider quotas. The free service may cold-start.
+**Live application:** [https://twiggy-genie-th0p.onrender.com/](https://twiggy-genie-th0p.onrender.com/)
 
-After the public URL is provisioned, verify `/app/` in an incognito window, `/health/db`, `POST /api/eval/token` and `/mcp` from an external client. From the backend:
+| Resource | URL |
+|---|---|
+| Web application | [Open Twiggy Genie](https://twiggy-genie-th0p.onrender.com/) |
+| Interactive API documentation | [Swagger UI](https://twiggy-genie-th0p.onrender.com/docs) |
+| Service health | [Health check](https://twiggy-genie-th0p.onrender.com/health) |
+| Database health | [Database check](https://twiggy-genie-th0p.onrender.com/health/db) |
+| MCP endpoint | `https://twiggy-genie-th0p.onrender.com/mcp` (Bearer authentication required) |
+
+The single Render Docker service redirects the hosted root to the built React application at `/app/`, serves the API at its original paths, and exposes MCP at `/mcp`. PostgreSQL uses an independent Neon database. See `render.yaml` and `Dockerfile`. Configure secret values privately in the host dashboard. The public demo is deliberately enabled only against isolated synthetic data; a process-local rate limit protects token issuance and chat, alongside model-provider quotas. The free service may cold-start.
+
+Before submission, verify the live root URL in an incognito window, `/health/db`, `POST /api/eval/token` and `/mcp` from an external client. From the backend:
 
 ```powershell
-python -m scripts.smoke_mcp --url https://YOUR_ACTUAL_RENDER_HOST
+python -m scripts.smoke_mcp --url https://twiggy-genie-th0p.onrender.com
 ```
 
-Only submit the real, verified hosted application URL, ending in `/app/`.
+The public root URL opens the frontend automatically. Choose **Demo profile → Start with Genie** to explore simulated ordering.
 
 ## Author
 
